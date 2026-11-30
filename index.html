@@ -406,27 +406,68 @@ function pick(btn, e){
   burst(innerWidth / 2, innerHeight / 2, 40);
 }
 
-/* slanje odgovora na mejl (FormSubmit); radi samo kad je stranica postavljena na pravi sajt */
+/* slanje odgovora na mejl; radi samo kad je stranica postavljena na pravi sajt */
 const EMAIL = 'filipbasta02@gmail.com';
-function sendResult(o){
-  const data = {
-    _subject: `Izabrala je: ${o.label}`,
-    _template: 'table',
-    _captcha: 'false',
+/* rezerva: Web3Forms access key sa web3forms.com (ostavi prazno ako ga nemaš) */
+const WEB3_KEY = '';
+function post(url, body){
+  try{
+    fetch(url, {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json', 'Accept': 'application/json'},
+      body: JSON.stringify(body),
+      keepalive: true
+    }).catch(() => {});
+  }catch(e){}
+}
+/* sa kog uređaja je odgovoreno (model se vidi na Androidu; iPhone ne otkriva model) */
+async function deviceInfo(){
+  const ua = navigator.userAgent;
+  const os = /iPhone/.test(ua) ? 'iPhone' : /iPad/.test(ua) ? 'iPad' : /Android/.test(ua) ? 'Android' : /Windows/.test(ua) ? 'Windows' : /Mac OS X/.test(ua) ? 'Mac' : 'Nepoznato';
+  let ver = '', model = '';
+  const ios = ua.match(/OS (\d+)[_.](\d+)/);
+  if(/iPhone|iPad/.test(ua) && ios) ver = `iOS ${ios[1]}.${ios[2]}`;
+  const andr = ua.match(/Android (\d+(?:\.\d+)?)/);
+  if(andr) ver = `Android ${andr[1]}`;
+  try{
+    if(navigator.userAgentData && navigator.userAgentData.getHighEntropyValues){
+      const h = await Promise.race([
+        navigator.userAgentData.getHighEntropyValues(['model', 'platformVersion']),
+        new Promise(r => setTimeout(() => r({}), 800))
+      ]);
+      if(h.model) model = h.model;
+      if(os === 'Android' && h.platformVersion) ver = 'Android ' + h.platformVersion.split('.')[0];
+    }
+  }catch(e){}
+  if(!model){
+    const m = ua.match(/Android [^;)]*;\s*([^;)]+?)(?:\s+Build[^;)]*)?\)/);
+    if(m && m[1] !== 'K') model = m[1].trim();
+  }
+  const app = /Instagram/.test(ua) ? 'Instagram' : /FBAN|FBAV|FB_IAB/.test(ua) ? 'Facebook / Messenger'
+    : /Viber/i.test(ua) ? 'Viber' : /WhatsApp/i.test(ua) ? 'WhatsApp' : /EdgA?\//.test(ua) ? 'Edge'
+    : /SamsungBrowser/.test(ua) ? 'Samsung Internet' : /FxiOS|Firefox/.test(ua) ? 'Firefox'
+    : /CriOS|Chrome\//.test(ua) ? 'Chrome' : /Safari/.test(ua) ? 'Safari' : 'nepoznat';
+  return {
+    'Uređaj': [os === 'Android' && model ? `${model} (Android)` : os, ver].filter(Boolean).join(', '),
+    'Otvoreno u': app,
+    'Ekran': `${window.screen.width}×${window.screen.height}`,
+    'User agent': ua
+  };
+}
+
+async function sendResult(o){
+  let device = {};
+  try{ device = await deviceInfo(); }catch(e){}
+  const fields = Object.assign({
     'Izbor': o.label,
     'Kada': wednesday() + ', 21:00h',
     'Klikova na šetnju': String(stats.walk),
     'Pitala za tvoje mišljenje': stats.opinion ? 'Da' : 'Ne',
     'Odgovorila': new Date().toLocaleString('sr-Latn-RS')
-  };
-  try{
-    fetch(`https://formsubmit.co/ajax/${EMAIL}`, {
-      method: 'POST',
-      headers: {'Content-Type': 'application/json', 'Accept': 'application/json'},
-      body: JSON.stringify(data),
-      keepalive: true
-    }).catch(() => {});
-  }catch(e){}
+  }, device);
+  const subject = `Izabrala je: ${o.label}`;
+  post(`https://formsubmit.co/ajax/${EMAIL}`, Object.assign({_subject: subject, _template: 'table', _captcha: 'false'}, fields));
+  if(WEB3_KEY) post('https://api.web3forms.com/submit', Object.assign({access_key: WEB3_KEY, subject}, fields));
 }
 
 function wednesday(){
